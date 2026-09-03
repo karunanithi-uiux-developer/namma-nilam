@@ -1,0 +1,6 @@
+{
+  "name": "Namma Nilam Properties",
+  "description": "Madurai's premier real estate platform for buying, selling, and renting DTCP approved plots, villas, and lands with 3D animations and verified legal documentation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
