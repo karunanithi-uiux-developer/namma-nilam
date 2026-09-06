@@ -94,7 +94,7 @@ export const SuperAdminLoginForm: React.FC<SuperAdminLoginFormProps> = ({
       </div>
 
       {/* Helper Quick-Fill Card */}
-      <div className="mb-5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+      {/* <div className="mb-5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
         <div className="flex items-center justify-between gap-2 mb-1.5">
           <span className="font-bold text-slate-700 flex items-center gap-1">
             <KeyRound className="w-3.5 h-3.5 text-emerald-700" />
@@ -112,7 +112,7 @@ export const SuperAdminLoginForm: React.FC<SuperAdminLoginFormProps> = ({
           <div><span className="text-slate-400 select-none">User: </span><span className="font-semibold text-slate-900">{SUPER_ADMIN_CREDENTIALS.username}</span></div>
           <div><span className="text-slate-400 select-none">Pass: </span><span className="font-semibold text-slate-900">••••••••••••••••••••••••</span></div>
         </div>
-      </div>
+      </div> */}
 
       {error && (
         <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs flex items-center gap-2">
