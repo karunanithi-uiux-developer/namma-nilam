@@ -28,7 +28,10 @@ export const Logo: React.FC<LogoProps> = ({
 
   // Complete SVG vector representation of the official Namma Nilam circular seal
   const renderOfficialSeal = () => (
-    <svg width="1080" height="1080" viewBox="0 0 1080 1080" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg  viewBox="0 0 1080 1080"
+  fill="none"
+  xmlns="http://www.w3.org/2000/svg"
+  className="w-full h-auto block">
 <rect width="1080" height="1080" rx="540" fill="#2AA74D"/>
 <path d="M422.644 343.058C393.767 314.181 354.601 297.958 313.763 297.958C272.924 297.958 233.759 314.181 204.881 343.058C176.004 371.935 159.781 411.101 159.781 451.94C159.781 492.778 176.004 531.944 204.881 560.821L313.763 451.94L422.644 343.058Z" fill="#D7F123"/>
 <g filter="url(#filter0_dn_630_31)">
@@ -62,6 +65,7 @@ export const Logo: React.FC<LogoProps> = ({
 </filter>
 </defs>
 </svg>
+
 
   );
 
