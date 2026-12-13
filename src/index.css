@@ -1,5 +1,62 @@
 @import "tailwindcss";
 
+
+@import "tailwindcss";
+
+/* =====================================
+   GLOBAL SCROLLBAR CONFIGURATION
+   Hide horizontal scrollbar only
+   Preserve vertical scrolling
+===================================== */
+
+html {
+  width: 100%;
+  max-width: 100%;
+  overflow-y: auto;
+  scroll-behavior: smooth;
+}
+
+body {
+  width: 100%;
+  max-width: 100%;
+  min-height: 100vh;
+}
+
+/* Chrome, Safari, Edge */
+::-webkit-scrollbar:horizontal {
+  display: none;
+  height: 0;
+}
+
+/* Firefox */
+html,
+body {
+  scrollbar-width: thin;
+}
+
+/* Prevent images and media overflow */
+img,
+video,
+iframe,
+svg {
+  max-width: 100%;
+}
+
+/* Keep horizontal carousels and sliders working */
+.swiper,
+.swiper-wrapper,
+.carousel,
+.overflow-x-auto {
+  scrollbar-width: none;
+}
+
+.swiper::-webkit-scrollbar,
+.carousel::-webkit-scrollbar,
+.overflow-x-auto::-webkit-scrollbar {
+  display: none;
+}
+
+
 @layer utilities {
   .perspective-1000 {
     perspective: 1000px;

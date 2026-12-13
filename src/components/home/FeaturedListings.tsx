@@ -49,26 +49,28 @@ export const FeaturedListings: React.FC<FeaturedListingsProps> = ({
           </div>
 
           {/* Filter Pills */}
-          <div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 overflow-x-auto self-start lg:self-end">
-            {[
-              { id: 'all', label: 'All Featured' },
-              { id: 'plot', label: 'DTCP Plots' },
-              { id: 'villa', label: 'Houses & Villas' },
-              { id: 'farmland', label: 'Farmlands' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                onClick={() => setSelectedFilter(tab.id as any)}
-                className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
-                  selectedFilter === tab.id
-                    ? 'bg-emerald-700 text-white shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+
+<div className="flex items-center gap-2 bg-slate-100 p-1.5 rounded-2xl border border-slate-200 self-start lg:self-end w-full lg:w-auto overflow-x-auto lg:overflow-visible scrollbar-hide">
+  {[
+    { id: 'all', label: 'All Featured' },
+    { id: 'plot', label: 'DTCP Plots' },
+    { id: 'villa', label: 'Houses & Villas' },
+    { id: 'farmland', label: 'Farmlands' }
+  ].map(tab => (
+    <button
+      key={tab.id}
+      onClick={() => setSelectedFilter(tab.id as any)}
+      className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+        selectedFilter === tab.id
+          ? 'bg-emerald-700 text-white shadow-xs'
+          : 'text-slate-600 hover:text-slate-900 hover:bg-white/60'
+      }`}
+    >
+      {tab.label}
+    </button>
+  ))}
+</div>
+
         </div>
 
         {/* Properties Grid */}
