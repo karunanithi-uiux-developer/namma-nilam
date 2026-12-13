@@ -1,36 +1,31 @@
 import React, { useState, useRef } from 'react';
 import { Property, PropertyType, ListingType, ApprovalType, PropertyImage } from '../../types';
-import { 
-  PlusCircle, 
-  Upload, 
-  MapPin, 
-  IndianRupee, 
-  ShieldCheck, 
-  CheckCircle2, 
-  Sparkles, 
-  ArrowRight, 
+import {
+  PlusCircle,
+  Upload,
+  ShieldCheck,
+  CheckCircle2,
+  ArrowRight,
   ArrowLeft,
-  Home,
-  Layers,
-  Image as ImageIcon,
   Trash2,
   Star,
   Camera,
-  FileCheck,
   AlertCircle,
   Link as LinkIcon,
-  UserCheck,
-  LogOut
+  LogOut,
+  Loader2,
 } from 'lucide-react';
 import { MADURAI_AREAS } from '../../data/mockProperties';
 import confetti from 'canvas-confetti';
 import { formatPriceINR } from '../../utils/formatters';
+import { uploadAdminPropertyImage } from '../../utils/api';
 
 interface PostPropertyViewProps {
-  onAddProperty: (newProp: Property) => void;
-  onNavigate: (tab: string, param?: string) => void;
-  superAdminEmail?: string;
-  onAdminLogout?: () => void;
+  onAddProperty: (newProp: Partial<Property>) => Promise<void> | void;
+  onBackToDashboard: () => void;
+  onViewPublicSite: () => void;
+  ownerEmail: string;
+  onOwnerLogout?: () => void;
 }
 
 interface ImageSlot {
@@ -41,29 +36,28 @@ interface ImageSlot {
   url: string;
   caption: string;
   isCover: boolean;
-  file?: File;
   fileName?: string;
-  fileSize?: string;
+  uploading?: boolean;
 }
 
-const INITIAL_IMAGE_SLOTS: ImageSlot[] = [
+const createInitialSlots = (): ImageSlot[] => [
   {
     id: 'slot-1',
     slotNumber: 1,
     slotTitle: 'Main Front View (Cover Photo)',
     slotHint: 'Front elevation, main gate, or overall plot perspective',
-    url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=1200&auto=format&fit=crop',
+    url: '',
     caption: 'Main Front View & Elevation',
-    isCover: true
+    isCover: true,
   },
   {
     id: 'slot-2',
     slotNumber: 2,
     slotTitle: 'Approach Road & Access',
     slotHint: '30ft / 40ft Tar road or street access view',
-    url: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?q=80&w=1200&auto=format&fit=crop',
+    url: '',
     caption: 'Tar Road Access & Street View',
-    isCover: false
+    isCover: false,
   },
   {
     id: 'slot-3',
@@ -72,7 +66,7 @@ const INITIAL_IMAGE_SLOTS: ImageSlot[] = [
     slotHint: 'Plot stone boundaries, survey corners, or layout sketch',
     url: '',
     caption: 'Plot Boundary & Site Layout',
-    isCover: false
+    isCover: false,
   },
   {
     id: 'slot-4',
@@ -81,7 +75,7 @@ const INITIAL_IMAGE_SLOTS: ImageSlot[] = [
     slotHint: 'Surrounding houses, greenery, or panoramic view',
     url: '',
     caption: 'Surrounding Houses & Atmosphere',
-    isCover: false
+    isCover: false,
   },
   {
     id: 'slot-5',
@@ -90,7 +84,7 @@ const INITIAL_IMAGE_SLOTS: ImageSlot[] = [
     slotHint: 'Approved plan drawing, Patta sketch, or legal sheet',
     url: '',
     caption: 'DTCP Approval & Survey Sketch',
-    isCover: false
+    isCover: false,
   },
   {
     id: 'slot-6',
@@ -99,48 +93,28 @@ const INITIAL_IMAGE_SLOTS: ImageSlot[] = [
     slotHint: 'Borewell point, sweet water well, compound wall, or interior',
     url: '',
     caption: 'Sweet Water & Site Features',
-    isCover: false
-  }
-];
-
-const PRESET_SAMPLE_PACKS = [
-  {
-    label: 'DTCP Approved Plot (6 Photos)',
-    images: [
-      { url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=1200&auto=format&fit=crop', caption: 'Corner Plot Front Elevation' },
-      { url: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?q=80&w=1200&auto=format&fit=crop', caption: '30ft Broad Tar Road Access' },
-      { url: 'https://images.unsplash.com/photo-1506146332389-18140dc7b2fb?q=80&w=1200&auto=format&fit=crop', caption: 'Boundary Marked Fencing' },
-      { url: 'https://images.unsplash.com/photo-1448630360428-65456885c650?q=80&w=1200&auto=format&fit=crop', caption: 'Surrounding Residential Community' },
-      { url: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?q=80&w=1200&auto=format&fit=crop', caption: 'DTCP Approved Layout Plan' },
-      { url: 'https://images.unsplash.com/photo-1500937386664-56d1dfef3854?q=80&w=1200&auto=format&fit=crop', caption: 'Sweet Ground Water Source' }
-    ]
+    isCover: false,
   },
-  {
-    label: 'Independent Villa / House (6 Photos)',
-    images: [
-      { url: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?q=80&w=1200&auto=format&fit=crop', caption: 'Modern Duplex Elevation' },
-      { url: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?q=80&w=1200&auto=format&fit=crop', caption: 'Spacious Living Hall' },
-      { url: 'https://images.unsplash.com/photo-1600566753376-12c8ab7fb75b?q=80&w=1200&auto=format&fit=crop', caption: 'Modular Kitchen' },
-      { url: 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?q=80&w=1200&auto=format&fit=crop', caption: 'Master Bedroom with Balcony' },
-      { url: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?q=80&w=1200&auto=format&fit=crop', caption: 'Covered Car Parking Portico' },
-      { url: 'https://images.unsplash.com/photo-1513694203232-719a280e022f?q=80&w=1200&auto=format&fit=crop', caption: 'Street View & Security Gate' }
-    ]
-  }
 ];
 
-export const PostPropertyView: React.FC<PostPropertyViewProps> = ({ 
-  onAddProperty, 
-  onNavigate,
-  superAdminEmail = 'propertiesnammanilam@gmail.com',
-  onAdminLogout
+export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
+  onAddProperty,
+  onBackToDashboard,
+  onViewPublicSite,
+  ownerEmail,
+  onOwnerLogout,
 }) => {
   const [step, setStep] = useState<number>(1);
   const [isSubmitted, setIsSubmitted] = useState<boolean>(false);
+  const [isPublishing, setIsPublishing] = useState<boolean>(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Form State
   const [title, setTitle] = useState('');
   const [listingType, setListingType] = useState<ListingType>('sale');
   const [propertyType, setPropertyType] = useState<PropertyType>('plot');
+  const [status, setStatus] = useState<Property['status']>('available');
+  const [featured, setFeatured] = useState<boolean>(false);
   const [price, setPrice] = useState<number>(2500000);
   const [sqFt, setSqFt] = useState<number>(1200);
   const [cents, setCents] = useState<number>(2.75);
@@ -151,12 +125,14 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
   const [roadWidthFt, setRoadWidthFt] = useState<number>(30);
   const [approvals, setApprovals] = useState<ApprovalType[]>(['DTCP', 'Patta Clear']);
   const [dtcpNumber, setDtcpNumber] = useState('');
+  const [reraNumber, setReraNumber] = useState('');
+  const [pattaStatus, setPattaStatus] = useState<Property['pattaStatus']>('Patta Ready');
   const [description, setDescription] = useState('');
-  const [ownerName, setOwnerName] = useState('');
-  const [ownerPhone, setOwnerPhone] = useState('');
+  const [contactName, setContactName] = useState('Namma Nilam Properties');
+  const [contactPhone, setContactPhone] = useState('+91 7200129696');
 
   // 6 Image Slots State
-  const [imageSlots, setImageSlots] = useState<ImageSlot[]>(INITIAL_IMAGE_SLOTS);
+  const [imageSlots, setImageSlots] = useState<ImageSlot[]>(createInitialSlots);
   const [isDraggingBulk, setIsDraggingBulk] = useState(false);
   const [activeSlotForUrl, setActiveSlotForUrl] = useState<number | null>(null);
   const [customUrlInput, setCustomUrlInput] = useState('');
@@ -166,128 +142,96 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
 
   const handleToggleApproval = (app: ApprovalType) => {
     if (approvals.includes(app)) {
-      setApprovals(approvals.filter(a => a !== app));
+      setApprovals(approvals.filter((a) => a !== app));
     } else {
       setApprovals([...approvals, app]);
     }
   };
 
-  // Process files into image slots
-  const processFilesIntoSlots = (files: FileList | File[]) => {
+  const uploadSingleFileToSlot = async (slotIdx: number, file: File) => {
+    setErrorMsg(null);
+    setImageSlots((prev) =>
+      prev.map((s, idx) => (idx === slotIdx ? { ...s, uploading: true, fileName: file.name } : s))
+    );
+
+    try {
+      const uploaded = await uploadAdminPropertyImage(file);
+      setImageSlots((prev) => {
+        const next = prev.map((s, idx) =>
+          idx === slotIdx ? { ...s, url: uploaded.url, uploading: false, fileName: file.name } : s
+        );
+        if (!next.some((s) => s.isCover && s.url)) {
+          next[slotIdx].isCover = true;
+        }
+        return next;
+      });
+    } catch (err) {
+      setImageSlots((prev) => prev.map((s, idx) => (idx === slotIdx ? { ...s, uploading: false } : s)));
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to upload image.');
+    }
+  };
+
+  const processFilesIntoSlots = async (files: FileList | File[]) => {
     const fileArray = Array.from(files).slice(0, 6);
     if (fileArray.length === 0) return;
 
-    fileArray.forEach((file, index) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const resultUrl = e.target?.result as string;
-        if (!resultUrl) return;
+    const currentSlots = [...imageSlots];
+    let searchCursor = 0;
 
-        setImageSlots(prev => {
-          const next = [...prev];
-          // Find first empty slot starting from index or replace at index
-          let targetIndex = index;
-          if (targetIndex >= next.length) targetIndex = next.length - 1;
-
-          next[targetIndex] = {
-            ...next[targetIndex],
-            url: resultUrl,
-            file: file,
-            fileName: file.name,
-            fileSize: (file.size / 1024 / 1024).toFixed(2) + ' MB'
-          };
-          return next;
-        });
-      };
-      reader.readAsDataURL(file);
-    });
+    for (const file of fileArray) {
+      let targetIdx = currentSlots.findIndex((s, idx) => idx >= searchCursor && !s.url);
+      if (targetIdx === -1) {
+        targetIdx = Math.min(searchCursor, 5);
+      }
+      searchCursor = targetIdx + 1;
+      await uploadSingleFileToSlot(targetIdx, file);
+    }
   };
 
-  // Handle single slot file selection
   const handleSlotFileChange = (slotIdx: number, e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const resultUrl = event.target?.result as string;
-      if (!resultUrl) return;
-
-      setImageSlots(prev => {
-        const next = [...prev];
-        next[slotIdx] = {
-          ...next[slotIdx],
-          url: resultUrl,
-          file: file,
-          fileName: file.name,
-          fileSize: (file.size / 1024 / 1024).toFixed(2) + ' MB'
-        };
-        return next;
-      });
-    };
-    reader.readAsDataURL(file);
+    void uploadSingleFileToSlot(slotIdx, file);
   };
 
-  // Handle single slot drag and drop
   const handleSlotDrop = (slotIdx: number, e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     const file = e.dataTransfer.files?.[0];
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const resultUrl = event.target?.result as string;
-      if (!resultUrl) return;
-
-      setImageSlots(prev => {
-        const next = [...prev];
-        next[slotIdx] = {
-          ...next[slotIdx],
-          url: resultUrl,
-          file: file,
-          fileName: file.name,
-          fileSize: (file.size / 1024 / 1024).toFixed(2) + ' MB'
-        };
-        return next;
-      });
-    };
-    reader.readAsDataURL(file);
+    void uploadSingleFileToSlot(slotIdx, file);
   };
 
-  // Handle Bulk Drop
   const handleBulkDrop = (e: React.DragEvent) => {
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingBulk(false);
     if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
-      processFilesIntoSlots(e.dataTransfer.files);
+      void processFilesIntoSlots(e.dataTransfer.files);
     }
   };
 
-  // Set Cover Photo
   const handleSetCover = (slotIdx: number) => {
-    setImageSlots(prev => prev.map((s, idx) => ({
-      ...s,
-      isCover: idx === slotIdx
-    })));
+    setImageSlots((prev) =>
+      prev.map((s, idx) => ({
+        ...s,
+        isCover: idx === slotIdx,
+      }))
+    );
   };
 
-  // Clear slot image
   const handleClearSlot = (slotIdx: number) => {
-    setImageSlots(prev => {
+    setImageSlots((prev) => {
       const next = [...prev];
       next[slotIdx] = {
         ...next[slotIdx],
         url: '',
-        file: undefined,
         fileName: undefined,
-        fileSize: undefined
+        uploading: false,
       };
-      // If cleared slot was cover, make first valid image the cover
       if (next[slotIdx].isCover) {
         next[slotIdx].isCover = false;
-        const firstValid = next.find(s => s.url.trim() !== '');
+        const firstValid = next.find((s) => s.url.trim() !== '');
         if (firstValid) firstValid.isCover = true;
         else next[0].isCover = true;
       }
@@ -295,122 +239,123 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
     });
   };
 
-  // Update caption
   const handleUpdateCaption = (slotIdx: number, caption: string) => {
-    setImageSlots(prev => {
+    setImageSlots((prev) => {
       const next = [...prev];
       next[slotIdx] = { ...next[slotIdx], caption };
       return next;
     });
   };
 
-  // Apply Sample Pack
-  const handleApplySamplePack = (pack: typeof PRESET_SAMPLE_PACKS[0]) => {
-    setImageSlots(prev => prev.map((s, idx) => ({
-      ...s,
-      url: pack.images[idx]?.url || '',
-      caption: pack.images[idx]?.caption || s.caption,
-      isCover: idx === 0,
-      fileName: 'Sample Photo ' + (idx + 1)
-    })));
-  };
-
-  // Submit custom URL for a slot
   const handleSaveCustomUrl = () => {
     if (activeSlotForUrl === null || !customUrlInput.trim()) return;
-    setImageSlots(prev => {
+    setImageSlots((prev) => {
       const next = [...prev];
       next[activeSlotForUrl] = {
         ...next[activeSlotForUrl],
         url: customUrlInput.trim(),
-        fileName: 'External Image'
+        fileName: 'Image URL',
       };
+      if (!next.some((s) => s.isCover && s.url)) {
+        next[activeSlotForUrl].isCover = true;
+      }
       return next;
     });
     setCustomUrlInput('');
     setActiveSlotForUrl(null);
   };
 
-  const uploadedCount = imageSlots.filter(s => s.url.trim() !== '').length;
+  const uploadedCount = imageSlots.filter((s) => s.url.trim() !== '').length;
+  const anyUploading = imageSlots.some((s) => s.uploading);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (anyUploading) {
+      setErrorMsg('Please wait for all image uploads to finish before publishing.');
+      return;
+    }
 
-    // Collect valid uploaded images
-    const validImages = imageSlots.filter(s => s.url.trim() !== '');
-    
-    // Ensure at least one image exists
-    const propertyImages: PropertyImage[] = validImages.length > 0 
-      ? validImages.map((s, idx) => ({
-          id: `img-${Date.now()}-${idx + 1}`,
-          url: s.url,
-          caption: s.caption || s.slotTitle,
-          isCover: s.isCover || (idx === 0 && !validImages.some(img => img.isCover))
-        }))
-      : [
-          {
-            id: `img-${Date.now()}-1`,
-            url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=1200&auto=format&fit=crop',
-            caption: 'Main Elevation View',
-            isCover: true
-          }
-        ];
+    setErrorMsg(null);
+    setIsPublishing(true);
 
-    const newProperty: Property = {
-      id: `nn-user-${Date.now()}`,
-      title: title || `${propertyType.toUpperCase()} in ${area}, Madurai`,
-      slug: (title || `${propertyType}-in-${area}`).toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-      description: description || `Verified ${propertyType} listing in ${area}, Madurai with 100% clear legal title and direct owner pricing.`,
-      price: price,
-      pricePerSqFt: Math.round(price / sqFt),
-      listingType: listingType,
-      propertyType: propertyType,
+    const validImages = imageSlots.filter((s) => s.url.trim() !== '');
+    const propertyImages: PropertyImage[] =
+      validImages.length > 0
+        ? validImages.map((s, idx) => ({
+            id: `img-${Date.now()}-${idx + 1}`,
+            url: s.url,
+            caption: s.caption || s.slotTitle,
+            isCover: s.isCover || (idx === 0 && !validImages.some((img) => img.isCover)),
+          }))
+        : [
+            {
+              id: `img-${Date.now()}-1`,
+              url: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=1200&auto=format&fit=crop',
+              caption: 'Main Elevation View',
+              isCover: true,
+            },
+          ];
+
+    const newProperty: Partial<Property> = {
+      title: title.trim() || `${propertyType.toUpperCase()} in ${area}, Madurai`,
+      description:
+        description.trim() ||
+        `Verified ${propertyType} listing in ${area}, Madurai with 100% clear legal title and direct owner pricing.`,
+      price: Number(price),
+      pricePerSqFt: Math.round(Number(price) / Math.max(Number(sqFt), 1)),
+      listingType,
+      propertyType,
       location: {
-        area: area,
+        area,
         city: 'Madurai',
         district: 'Madurai',
-        pincode: pincode,
-        landmark: landmark || `Near ${area} Bus Stop`,
-        coordinates: { lat: 9.9252, lng: 78.1198 }
+        pincode: pincode.trim() || '625001',
+        landmark: landmark.trim() || `Near ${area}`,
+        coordinates: { lat: 9.9252, lng: 78.1198 },
       },
       dimensions: {
-        sqFt: sqFt,
-        cents: cents
+        sqFt: Number(sqFt),
+        cents: Number(cents),
       },
-      facing: facing,
-      roadWidthFt: roadWidthFt,
-      approvals: approvals,
-      dtcpNumber: dtcpNumber || undefined,
-      pattaStatus: 'Patta Ready',
+      facing,
+      roadWidthFt: Number(roadWidthFt),
+      approvals,
+      dtcpNumber: dtcpNumber.trim() || undefined,
+      reraNumber: reraNumber.trim() || undefined,
+      pattaStatus,
       images: propertyImages,
-      featured: false,
+      featured,
       verified: true,
-      status: 'available',
+      status,
       amenities: ['Tar Road Access', 'Electricity Line', 'Drinking Water', 'Clear Title Deed', 'Survey Marked Stones'],
       nearbyLandmarks: [
         { name: `${area} Junction`, distance: '0.8 km', type: 'highway' },
-        { name: 'Mattuthavani Bus Stand', distance: '4.5 km', type: 'transport' }
+        { name: 'Mattuthavani Bus Stand', distance: '4.5 km', type: 'transport' },
       ],
       agent: {
-        name: ownerName || 'Madurai Property Owner',
-        phone: ownerPhone || '+91 7200129696',
-        whatsapp: (ownerPhone || '917200129696').replace(/[^0-9]/g, ''),
+        name: contactName.trim() || 'Namma Nilam Properties',
+        phone: contactPhone.trim() || '+91 7200129696',
+        whatsapp: (contactPhone || '917200129696').replace(/[^0-9]/g, ''),
         email: 'contact@nammanilam.com',
         badge: 'Verified Owner Listing',
-        avatarUrl: 'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?q=80&w=256&auto=format&fit=crop'
+        avatarUrl: 'https://images.unsplash.com/photo-1560250097-0b93528c311a?q=80&w=256&auto=format&fit=crop',
       },
-      viewsCount: 1,
-      createdAt: new Date().toISOString().split('T')[0],
-      postedBy: 'owner'
+      postedBy: 'admin',
     };
 
-    onAddProperty(newProperty);
-    setIsSubmitted(true);
-    confetti({
-      particleCount: 100,
-      spread: 70,
-      origin: { y: 0.6 }
-    });
+    try {
+      await onAddProperty(newProperty);
+      setIsSubmitted(true);
+      confetti({
+        particleCount: 100,
+        spread: 70,
+        origin: { y: 0.6 },
+      });
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to publish property.');
+    } finally {
+      setIsPublishing(false);
+    }
   };
 
   if (isSubmitted) {
@@ -424,13 +369,13 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
 
             <div className="space-y-2">
               <span className="text-xs font-bold uppercase text-emerald-700 bg-emerald-50 px-3 py-1 rounded-full border border-emerald-200">
-                100% Free Listing Published
+                Property Published
               </span>
               <h2 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-['Outfit',sans-serif]">
-                Your Property Has Been Published Successfully!
+                Property Listing Published Successfully!
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-                Your property with {uploadedCount} uploaded photos is now live on Namma Nilam Properties and will be matched with genuine buyers and investors in Madurai.
+                The listing is now saved to the database and live on the Namma Nilam Properties public website.
               </p>
             </div>
 
@@ -448,17 +393,17 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                 <strong className="text-emerald-800">{formatPriceINR(price)}</strong>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">Photos Uploaded:</span>
-                <strong className="text-emerald-800 font-bold">{uploadedCount} Original Photos</strong>
+                <span className="text-slate-500">Status:</span>
+                <strong className="text-emerald-800 capitalize">{status.replace('_', ' ')}</strong>
               </div>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
               <button
-                onClick={() => onNavigate('listings')}
+                onClick={onBackToDashboard}
                 className="flex-1 py-3 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md cursor-pointer"
               >
-                View in Search Listings
+                Back to Listings Manager
               </button>
 
               <button
@@ -466,11 +411,21 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                   setIsSubmitted(false);
                   setStep(1);
                   setTitle('');
-                  setImageSlots(INITIAL_IMAGE_SLOTS);
+                  setDescription('');
+                  setDtcpNumber('');
+                  setReraNumber('');
+                  setImageSlots(createInitialSlots());
                 }}
                 className="flex-1 py-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs rounded-xl cursor-pointer"
               >
-                Post Another Property
+                Add Another Property
+              </button>
+
+              <button
+                onClick={onViewPublicSite}
+                className="flex-1 py-3 bg-white border border-slate-300 hover:bg-slate-50 text-slate-800 font-bold text-xs rounded-xl cursor-pointer"
+              >
+                View Public Website
               </button>
             </div>
           </div>
@@ -480,60 +435,64 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
   }
 
   return (
-    <div className="bg-slate-50 min-h-screen py-10">
+    <div className="bg-slate-50 min-h-screen py-8">
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        
-        {/* Super Admin Status Banner */}
+        {/* Owner Status Banner */}
         <div className="mb-6 bg-emerald-950 text-white rounded-2xl p-4 border border-amber-400/30 shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-xl bg-amber-400/20 text-amber-300 border border-amber-400/40 flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5 text-amber-400" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/30">
-                  Super Admin Mode
-                </span>
-                <span className="text-emerald-300 text-xs font-semibold">
-                  Direct Marketplace Publishing Privileges
-                </span>
-              </div>
-              <p className="text-xs text-emerald-100 mt-0.5">
-                Authorized Admin: <span className="font-mono text-white font-bold">{superAdminEmail}</span>
+              <span className="text-[10px] font-black uppercase tracking-wider text-amber-300 bg-amber-400/10 px-2 py-0.5 rounded border border-amber-400/30">
+                Owner Publishing Console
+              </span>
+              <p className="text-xs text-emerald-100 mt-1">
+                Authorized Owner: <span className="font-mono text-white font-bold">{ownerEmail}</span>
               </p>
             </div>
           </div>
 
-          {onAdminLogout && (
+          <div className="flex items-center gap-2 self-end sm:self-auto">
             <button
-              onClick={onAdminLogout}
-              className="px-3 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-600 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer self-end sm:self-auto shrink-0 shadow-xs"
-              title="Sign out from Super Admin"
+              type="button"
+              onClick={onBackToDashboard}
+              className="px-3 py-1.5 rounded-xl bg-emerald-800 hover:bg-emerald-700 text-white font-bold text-xs cursor-pointer"
             >
-              <LogOut className="w-3.5 h-3.5" />
-              <span>Admin Logout</span>
+              Back to Manager
             </button>
-          )}
+            {onOwnerLogout && (
+              <button
+                type="button"
+                onClick={onOwnerLogout}
+                className="px-3 py-1.5 rounded-xl bg-red-600/90 hover:bg-red-600 text-white font-bold text-xs flex items-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>Sign Out</span>
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Banner */}
+        {/* Title */}
         <div className="text-center max-w-2xl mx-auto mb-8 space-y-2">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-100 text-amber-900 text-xs font-bold border border-amber-300">
-            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
-            <span>0% Brokerage • 100% Free Listing</span>
-          </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold text-slate-900 font-['Outfit',sans-serif]">
-            Want to Sell or Rent Your Land in Madurai?
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 font-['Outfit',sans-serif]">
+            Publish New Madurai Property
           </h1>
           <p className="text-xs sm:text-sm text-slate-500">
-            Post your plot, individual house, or farmland with 6 original photos to reach thousands of genuine Madurai buyers and NRI investors.
+            Add verified property details, pricing, DTCP/RERA approvals, availability status, and up to 6 photos.
           </p>
         </div>
 
+        {errorMsg && (
+          <div className="mb-6 p-3.5 rounded-2xl bg-red-50 border border-red-200 text-red-700 text-xs font-bold flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
         {/* Multi-Step Wizard Container */}
         <div className="bg-white rounded-3xl border border-slate-200 shadow-xs overflow-hidden">
-          
-          {/* Step Progress Bar */}
           <div className="bg-slate-100/80 px-6 py-3 border-b border-slate-200 flex items-center justify-between text-xs font-bold">
             <div className="flex items-center gap-4">
               <span className={`flex items-center gap-1.5 ${step >= 1 ? 'text-emerald-800' : 'text-slate-400'}`}>
@@ -543,31 +502,26 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
               <span className="text-slate-300">➔</span>
               <span className={`flex items-center gap-1.5 ${step >= 2 ? 'text-emerald-800' : 'text-slate-400'}`}>
                 <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${step >= 2 ? 'bg-emerald-700 text-white' : 'bg-slate-300 text-slate-600'}`}>2</span>
-                <span>Dimensions &amp; Pricing</span>
+                <span>Pricing &amp; DTCP/RERA</span>
               </span>
               <span className="text-slate-300">➔</span>
               <span className={`flex items-center gap-1.5 ${step >= 3 ? 'text-emerald-800' : 'text-slate-400'}`}>
                 <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${step >= 3 ? 'bg-emerald-700 text-white' : 'bg-slate-300 text-slate-600'}`}>3</span>
-                <span>6 Original Photos &amp; Contact</span>
+                <span>Photos &amp; Publish</span>
               </span>
             </div>
             <span className="text-slate-400">Step {step} of 3</span>
           </div>
 
-          {/* Form Content */}
           <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
-            
-            {/* STEP 1: Basic Property Details */}
             {step === 1 && (
               <div className="space-y-5 animate-in fade-in">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  
-                  {/* Property Type */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700">Property Category *</label>
                     <select
                       value={propertyType}
-                      onChange={(e) => setPropertyType(e.target.value as any)}
+                      onChange={(e) => setPropertyType(e.target.value as PropertyType)}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-emerald-600"
                     >
                       <option value="plot">DTCP / Residential Plot</option>
@@ -575,15 +529,15 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                       <option value="house">Independent House</option>
                       <option value="farmland">Farm Land &amp; Coconut Grove</option>
                       <option value="commercial">Commercial Site</option>
+                      <option value="apartment">Apartment / Flat</option>
                     </select>
                   </div>
 
-                  {/* Listing Type */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700">Listing Purpose *</label>
                     <select
                       value={listingType}
-                      onChange={(e) => setListingType(e.target.value as any)}
+                      onChange={(e) => setListingType(e.target.value as ListingType)}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-emerald-600"
                     >
                       <option value="sale">For Sale</option>
@@ -592,9 +546,21 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                     </select>
                   </div>
 
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">Availability Status *</label>
+                    <select
+                      value={status}
+                      onChange={(e) => setStatus(e.target.value as Property['status'])}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-emerald-600"
+                    >
+                      <option value="available">Available</option>
+                      <option value="under_deal">Under Deal</option>
+                      <option value="under-offer">Under Offer</option>
+                      <option value="sold">Sold Out</option>
+                    </select>
+                  </div>
                 </div>
 
-                {/* Title in English */}
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700">Property Title *</label>
                   <input
@@ -607,8 +573,7 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                   />
                 </div>
 
-                {/* Madurai Locality & Landmark */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700">Madurai Area *</label>
                     <select
@@ -616,8 +581,10 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                       onChange={(e) => setArea(e.target.value)}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-emerald-600"
                     >
-                      {MADURAI_AREAS.filter(a => a !== 'All Locations').map((ar, idx) => (
-                        <option key={idx} value={ar}>{ar}</option>
+                      {MADURAI_AREAS.filter((a) => a !== 'All Locations').map((ar, idx) => (
+                        <option key={idx} value={ar}>
+                          {ar}
+                        </option>
                       ))}
                     </select>
                   </div>
@@ -628,36 +595,55 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                       type="text"
                       value={landmark}
                       onChange={(e) => setLandmark(e.target.value)}
-                      placeholder="e.g. Near SBOA School, 2nd Cross Street"
+                      placeholder="e.g. Near High Court Bench, 2nd Cross Street"
+                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-emerald-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">Pincode</label>
+                    <input
+                      type="text"
+                      value={pincode}
+                      onChange={(e) => setPincode(e.target.value)}
+                      placeholder="625001"
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-emerald-600"
                     />
                   </div>
                 </div>
 
-                <div className="flex justify-end pt-4">
+                <div className="flex items-center justify-between pt-2">
+                  <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={featured}
+                      onChange={(e) => setFeatured(e.target.checked)}
+                      className="rounded accent-emerald-700"
+                    />
+                    <span>Feature on Home Page</span>
+                  </label>
+
                   <button
                     type="button"
                     onClick={() => setStep(2)}
                     className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>Next: Pricing &amp; Dimensions</span>
+                    <span>Next: Pricing &amp; DTCP/RERA</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
             )}
 
-            {/* STEP 2: Dimensions, Approvals & Pricing */}
             {step === 2 && (
               <div className="space-y-5 animate-in fade-in">
-                
-                {/* Price and Sq.Ft */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="space-y-1.5">
                     <label className="text-xs font-bold text-slate-700">Total Price (₹ INR) *</label>
                     <input
                       type="number"
                       required
+                      min={1}
                       value={price}
                       onChange={(e) => setPrice(Number(e.target.value))}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold text-emerald-800 focus:outline-emerald-600"
@@ -670,14 +656,19 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                     <input
                       type="number"
                       required
+                      min={1}
                       value={sqFt}
-                      onChange={(e) => setSqFt(Number(e.target.value))}
+                      onChange={(e) => {
+                        const val = Number(e.target.value);
+                        setSqFt(val);
+                        setCents(Number((val / 435.6).toFixed(2)));
+                      }}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-bold focus:outline-emerald-600"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">Area in Cents (Optional)</label>
+                    <label className="text-xs font-bold text-slate-700">Area in Cents</label>
                     <input
                       type="number"
                       step="0.01"
@@ -688,13 +679,12 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                   </div>
                 </div>
 
-                {/* Facing & Road Width */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">Vastu Facing Direction</label>
+                    <label className="text-xs font-bold text-slate-700">Facing Direction</label>
                     <select
                       value={facing}
-                      onChange={(e) => setFacing(e.target.value as any)}
+                      onChange={(e) => setFacing(e.target.value as Property['facing'])}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-emerald-600"
                     >
                       <option value="North">North Facing</option>
@@ -702,27 +692,69 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                       <option value="South">South Facing</option>
                       <option value="West">West Facing</option>
                       <option value="North-East">North-East Facing</option>
+                      <option value="North-West">North-West Facing</option>
+                      <option value="South-East">South-East Facing</option>
+                      <option value="South-West">South-West Facing</option>
                     </select>
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">Road Width (in Feet)</label>
+                    <label className="text-xs font-bold text-slate-700">Road Width (Feet)</label>
                     <input
                       type="number"
                       value={roadWidthFt}
                       onChange={(e) => setRoadWidthFt(Number(e.target.value))}
-                      placeholder="30"
+                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-emerald-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">Patta Status</label>
+                    <select
+                      value={pattaStatus}
+                      onChange={(e) => setPattaStatus(e.target.value as Property['pattaStatus'])}
+                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs font-semibold focus:outline-emerald-600"
+                    >
+                      <option value="Patta Ready">Patta Ready</option>
+                      <option value="Applied">Applied</option>
+                      <option value="In Process">In Process</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* DTCP / RERA Details */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">DTCP Approval No.</label>
+                    <input
+                      type="text"
+                      value={dtcpNumber}
+                      onChange={(e) => setDtcpNumber(e.target.value)}
+                      placeholder="e.g. DTCP No: 142/2025 (MDU)"
+                      className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-emerald-600"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-bold text-slate-700">RERA Registration No.</label>
+                    <input
+                      type="text"
+                      value={reraNumber}
+                      onChange={(e) => setReraNumber(e.target.value)}
+                      placeholder="e.g. TN/19/Layout/0892/2025"
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-emerald-600"
                     />
                   </div>
                 </div>
 
-                {/* Govt Clearances */}
                 <div className="space-y-2">
                   <label className="text-xs font-bold text-slate-700 block">Government Clearances &amp; Approvals</label>
                   <div className="flex flex-wrap gap-3 text-xs">
-                    {(['DTCP', 'RERA', 'Patta Clear', 'Panchayath'] as ApprovalType[]).map(app => (
-                      <label key={app} className="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 cursor-pointer">
+                    {(['DTCP', 'RERA', 'CMDA', 'Panchayath', 'Patta Clear'] as ApprovalType[]).map((app) => (
+                      <label
+                        key={app}
+                        className="flex items-center gap-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200 cursor-pointer"
+                      >
                         <input
                           type="checkbox"
                           checked={approvals.includes(app)}
@@ -750,226 +782,196 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                     onClick={() => setStep(3)}
                     className="px-6 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer"
                   >
-                    <span>Next: 6 Original Photos &amp; Contact</span>
+                    <span>Next: Upload Photos</span>
                     <ArrowRight className="w-4 h-4" />
                   </button>
                 </div>
               </div>
             )}
 
-            {/* STEP 3: 6 Original Property Photos & Contact Details */}
             {step === 3 && (
               <div className="space-y-6 animate-in fade-in">
-                
-                {/* Header & Status */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
                   <div>
                     <h3 className="text-sm sm:text-base font-extrabold text-slate-900 font-['Outfit',sans-serif] flex items-center gap-2">
                       <Camera className="w-5 h-5 text-emerald-700" />
-                      <span>Upload 6 Original Property Images</span>
+                      <span>Upload Property Images (Up to 6)</span>
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Upload high-resolution photos of front view, access road, boundaries, layout plan, surroundings, and features.
+                      Images are uploaded securely to property storage or attached via verified image URLs.
                     </p>
                   </div>
-                  
-                  <div className="flex items-center gap-2">
-                    <span className="px-3 py-1 bg-emerald-50 text-emerald-800 font-extrabold text-xs rounded-full border border-emerald-200">
-                      {uploadedCount} of 6 Photos Added
-                    </span>
-                  </div>
+
+                  <span className="px-3 py-1 bg-emerald-50 text-emerald-800 font-extrabold text-xs rounded-full border border-emerald-200 self-start sm:self-auto">
+                    {uploadedCount} of 6 Photos Ready
+                  </span>
                 </div>
 
-                {/* Bulk Drag & Drop Zone */}
+                {/* Bulk Upload */}
                 <div
-                  onDragOver={(e) => { e.preventDefault(); setIsDraggingBulk(true); }}
+                  onDragOver={(e) => {
+                    e.preventDefault();
+                    setIsDraggingBulk(true);
+                  }}
                   onDragLeave={() => setIsDraggingBulk(false)}
                   onDrop={handleBulkDrop}
                   onClick={() => bulkFileInputRef.current?.click()}
                   className={`p-6 border-2 border-dashed rounded-2xl text-center cursor-pointer transition-all ${
-                    isDraggingBulk 
-                      ? 'border-emerald-600 bg-emerald-50/70 scale-[1.01]' 
-                      : 'border-slate-300 hover:border-emerald-500 bg-slate-50 hover:bg-slate-100/60'
+                    isDraggingBulk
+                      ? 'border-emerald-600 bg-emerald-50/70'
+                      : 'border-slate-300 hover:border-emerald-500 bg-slate-50'
                   }`}
                 >
                   <input
                     ref={bulkFileInputRef}
                     type="file"
                     multiple
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
                     className="hidden"
-                    onChange={(e) => e.target.files && processFilesIntoSlots(e.target.files)}
+                    onChange={(e) => e.target.files && void processFilesIntoSlots(e.target.files)}
                   />
-                  <div className="w-12 h-12 mx-auto bg-emerald-100 text-emerald-800 rounded-2xl flex items-center justify-center mb-3 shadow-2xs">
+                  <div className="w-12 h-12 mx-auto bg-emerald-100 text-emerald-800 rounded-2xl flex items-center justify-center mb-3">
                     <Upload className="w-6 h-6" />
                   </div>
                   <h4 className="text-xs sm:text-sm font-bold text-slate-800">
                     Click to Select or Drag &amp; Drop Up to 6 Photos
                   </h4>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Supports JPG, PNG, WEBP from your computer or smartphone camera.
-                  </p>
+                  <p className="text-[11px] text-slate-500 mt-1">Supports JPG, PNG, WEBP up to 5MB each.</p>
                 </div>
 
-                {/* 6 Structured Photo Slots Grid */}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-extrabold text-slate-700 uppercase tracking-wider">
-                      6 Photo Upload Slots
-                    </span>
-                    <div className="flex items-center gap-2 text-xs">
-                      <span className="text-slate-400">Quick Test:</span>
-                      {PRESET_SAMPLE_PACKS.map((pack, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => handleApplySamplePack(pack)}
-                          className="text-[11px] px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg border border-slate-200 transition-colors cursor-pointer"
-                        >
-                          {pack.label}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
+                {/* 6 Photo Slots */}
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {imageSlots.map((slot, idx) => {
+                    const hasImage = slot.url.trim() !== '';
 
-                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {imageSlots.map((slot, idx) => {
-                      const hasImage = slot.url.trim() !== '';
-
-                      return (
-                        <div
-                          key={slot.id}
-                          onDragOver={(e) => e.preventDefault()}
-                          onDrop={(e) => handleSlotDrop(idx, e)}
-                          className={`rounded-2xl border transition-all p-3 flex flex-col justify-between ${
-                            hasImage 
-                              ? slot.isCover 
-                                ? 'border-emerald-500 bg-emerald-50/30 shadow-xs' 
-                                : 'border-slate-200 bg-white shadow-2xs'
-                              : 'border-dashed border-slate-300 bg-slate-50/50'
-                          }`}
-                        >
-                          {/* Slot Header */}
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                              <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                    return (
+                      <div
+                        key={slot.id}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => handleSlotDrop(idx, e)}
+                        className={`rounded-2xl border transition-all p-3 flex flex-col justify-between ${
+                          hasImage
+                            ? slot.isCover
+                              ? 'border-emerald-500 bg-emerald-50/30 shadow-xs'
+                              : 'border-slate-200 bg-white shadow-2xs'
+                            : 'border-dashed border-slate-300 bg-slate-50/50'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                            <span
+                              className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
                                 hasImage ? 'bg-emerald-700 text-white' : 'bg-slate-200 text-slate-600'
-                              }`}>
-                                {slot.slotNumber}
-                              </span>
-                              <span className="truncate">{slot.slotTitle}</span>
+                              }`}
+                            >
+                              {slot.slotNumber}
                             </span>
+                            <span className="truncate">{slot.slotTitle}</span>
+                          </span>
 
-                            {hasImage && slot.isCover && (
-                              <span className="text-[10px] font-bold bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full flex items-center gap-1 shadow-2xs">
-                                <Star className="w-3 h-3 fill-slate-950" />
-                                <span>Cover</span>
-                              </span>
-                            )}
-                          </div>
-
-                          {/* Image Box or Upload Trigger */}
-                          <div className="relative h-40 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 mb-2.5 group">
-                            {hasImage ? (
-                              <>
-                                <img
-                                  src={slot.url}
-                                  alt={slot.slotTitle}
-                                  className="w-full h-full object-cover"
-                                />
-                                
-                                {/* Overlay Controls */}
-                                <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-2">
-                                  <div className="flex justify-end gap-1.5">
-                                    <button
-                                      type="button"
-                                      onClick={() => handleClearSlot(idx)}
-                                      className="p-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg text-xs cursor-pointer shadow-xs"
-                                      title="Delete Photo"
-                                    >
-                                      <Trash2 className="w-3.5 h-3.5" />
-                                    </button>
-                                  </div>
-
-                                  <div className="flex gap-1.5">
-                                    {!slot.isCover && (
-                                      <button
-                                        type="button"
-                                        onClick={() => handleSetCover(idx)}
-                                        className="flex-1 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 text-[11px] font-bold rounded-lg cursor-pointer flex items-center justify-center gap-1"
-                                      >
-                                        <Star className="w-3 h-3" />
-                                        <span>Set as Cover</span>
-                                      </button>
-                                    )}
-
-                                    <button
-                                      type="button"
-                                      onClick={() => slotFileInputRefs.current[idx]?.click()}
-                                      className="flex-1 py-1.5 bg-white/90 hover:bg-white text-slate-900 text-[11px] font-bold rounded-lg cursor-pointer"
-                                    >
-                                      Replace
-                                    </button>
-                                  </div>
-                                </div>
-                              </>
-                            ) : (
-                              <div
-                                onClick={() => slotFileInputRefs.current[idx]?.click()}
-                                className="w-full h-full flex flex-col items-center justify-center p-3 text-center cursor-pointer hover:bg-slate-200/50 transition-colors"
-                              >
-                                <Camera className="w-6 h-6 text-slate-400 mb-1" />
-                                <span className="text-xs font-bold text-slate-700">Upload Slot {slot.slotNumber}</span>
-                                <span className="text-[10px] text-slate-400 mt-0.5 line-clamp-2">{slot.slotHint}</span>
-                              </div>
-                            )}
-
-                            <input
-                              ref={(el) => (slotFileInputRefs.current[idx] = el)}
-                              type="file"
-                              accept="image/*"
-                              className="hidden"
-                              onChange={(e) => handleSlotFileChange(idx, e)}
-                            />
-                          </div>
-
-                          {/* Caption Input & URL fallback */}
-                          <div className="space-y-1.5">
-                            <input
-                              type="text"
-                              value={slot.caption}
-                              onChange={(e) => handleUpdateCaption(idx, e.target.value)}
-                              placeholder={`Caption (e.g. ${slot.slotTitle})`}
-                              className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:outline-emerald-600"
-                            />
-                            <div className="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
-                              <span>{slot.fileName || (hasImage ? 'Ready' : 'Empty')}</span>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setActiveSlotForUrl(idx);
-                                  setCustomUrlInput(slot.url || '');
-                                }}
-                                className="text-emerald-700 hover:underline flex items-center gap-0.5 cursor-pointer font-semibold"
-                              >
-                                <LinkIcon className="w-2.5 h-2.5" />
-                                <span>Paste URL</span>
-                              </button>
-                            </div>
-                          </div>
-
+                          {hasImage && slot.isCover && (
+                            <span className="text-[10px] font-bold bg-amber-400 text-slate-950 px-2 py-0.5 rounded-full flex items-center gap-1">
+                              <Star className="w-3 h-3 fill-slate-950" />
+                              <span>Cover</span>
+                            </span>
+                          )}
                         </div>
-                      );
-                    })}
-                  </div>
+
+                        <div className="relative h-40 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 mb-2.5 group">
+                          {slot.uploading ? (
+                            <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-emerald-700">
+                              <Loader2 className="w-6 h-6 animate-spin" />
+                              <span className="text-[11px] font-bold">Uploading...</span>
+                            </div>
+                          ) : hasImage ? (
+                            <>
+                              <img src={slot.url} alt={slot.slotTitle} className="w-full h-full object-cover" />
+                              <div className="absolute inset-0 bg-slate-950/60 opacity-0 group-hover:opacity-100 transition-opacity flex flex-col justify-between p-2">
+                                <div className="flex justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleClearSlot(idx)}
+                                    className="p-1.5 bg-red-600 hover:bg-red-700 text-white rounded-lg cursor-pointer"
+                                    title="Delete Photo"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                                <div className="flex gap-1.5">
+                                  {!slot.isCover && (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleSetCover(idx)}
+                                      className="flex-1 py-1.5 bg-amber-400 hover:bg-amber-500 text-slate-950 text-[11px] font-bold rounded-lg cursor-pointer"
+                                    >
+                                      Set Cover
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => slotFileInputRefs.current[idx]?.click()}
+                                    className="flex-1 py-1.5 bg-white/90 hover:bg-white text-slate-900 text-[11px] font-bold rounded-lg cursor-pointer"
+                                  >
+                                    Replace
+                                  </button>
+                                </div>
+                              </div>
+                            </>
+                          ) : (
+                            <div
+                              onClick={() => slotFileInputRefs.current[idx]?.click()}
+                              className="w-full h-full flex flex-col items-center justify-center p-3 text-center cursor-pointer hover:bg-slate-200/50 transition-colors"
+                            >
+                              <Camera className="w-6 h-6 text-slate-400 mb-1" />
+                              <span className="text-xs font-bold text-slate-700">Upload Photo {slot.slotNumber}</span>
+                              <span className="text-[10px] text-slate-400 mt-0.5 line-clamp-2">{slot.slotHint}</span>
+                            </div>
+                          )}
+
+                          <input
+                            ref={(el) => {
+                              slotFileInputRefs.current[idx] = el;
+                            }}
+                            type="file"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            className="hidden"
+                            onChange={(e) => handleSlotFileChange(idx, e)}
+                          />
+                        </div>
+
+                        <div className="space-y-1.5">
+                          <input
+                            type="text"
+                            value={slot.caption}
+                            onChange={(e) => handleUpdateCaption(idx, e.target.value)}
+                            placeholder={`Caption (e.g. ${slot.slotTitle})`}
+                            className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium focus:outline-emerald-600"
+                          />
+                          <div className="flex items-center justify-between text-[10px] text-slate-400 px-0.5">
+                            <span className="truncate max-w-[120px]">{slot.fileName || (hasImage ? 'Ready' : 'Empty')}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActiveSlotForUrl(idx);
+                                setCustomUrlInput(slot.url || '');
+                              }}
+                              className="text-emerald-700 hover:underline flex items-center gap-0.5 cursor-pointer font-semibold"
+                            >
+                              <LinkIcon className="w-2.5 h-2.5" />
+                              <span>Paste URL</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
 
-                {/* Custom URL Modal/Drawer if opened */}
                 {activeSlotForUrl !== null && (
                   <div className="p-4 bg-emerald-50/80 rounded-2xl border border-emerald-200 space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-emerald-900">
-                        Paste Web Image URL for Slot {activeSlotForUrl + 1}
+                        Paste Image URL for Slot {activeSlotForUrl + 1}
                       </span>
                       <button
                         type="button"
@@ -998,11 +1000,12 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                   </div>
                 )}
 
-                {/* Description */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-slate-700">Detailed Description &amp; Key Highlights</label>
+                  <label className="text-xs font-bold text-slate-700">Detailed Description &amp; Key Highlights *</label>
                   <textarea
                     rows={3}
+                    required
+                    minLength={10}
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
                     placeholder="Mention sweet water depth, proximity to bus stand, compound wall, layout approval numbers, etc."
@@ -1010,28 +1013,25 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
                   />
                 </div>
 
-                {/* Owner Contact Information */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">Property Owner / Seller Name *</label>
+                    <label className="text-xs font-bold text-slate-700">Advisor / Contact Name *</label>
                     <input
                       type="text"
                       required
-                      value={ownerName}
-                      onChange={(e) => setOwnerName(e.target.value)}
-                      placeholder="e.g. S. Murugesan"
+                      value={contactName}
+                      onChange={(e) => setContactName(e.target.value)}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-emerald-600"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-slate-700">Owner WhatsApp / Mobile Number *</label>
+                    <label className="text-xs font-bold text-slate-700">Contact Phone / WhatsApp *</label>
                     <input
                       type="tel"
                       required
-                      value={ownerPhone}
-                      onChange={(e) => setOwnerPhone(e.target.value)}
-                      placeholder="e.g. 98420 XXXXX"
+                      value={contactPhone}
+                      onChange={(e) => setContactPhone(e.target.value)}
                       className="w-full p-2.5 bg-slate-50 border border-slate-300 rounded-xl text-xs focus:outline-emerald-600"
                     />
                   </div>
@@ -1049,21 +1049,27 @@ export const PostPropertyView: React.FC<PostPropertyViewProps> = ({
 
                   <button
                     type="submit"
-                    className="px-8 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg hover:shadow-xl transition-all cursor-pointer flex items-center gap-2"
+                    disabled={isPublishing || anyUploading}
+                    className="px-8 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs sm:text-sm rounded-xl shadow-lg transition-all cursor-pointer flex items-center gap-2 disabled:opacity-60"
                   >
-                    <PlusCircle className="w-4 h-4" />
-                    <span>Publish Listing with {uploadedCount} Photos (100% Free)</span>
+                    {isPublishing ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Publishing...</span>
+                      </>
+                    ) : (
+                      <>
+                        <PlusCircle className="w-4 h-4" />
+                        <span>Publish Property Listing</span>
+                      </>
+                    )}
                   </button>
                 </div>
               </div>
             )}
-
           </form>
-
         </div>
-
       </div>
     </div>
   );
 };
-

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Phone, MessageCircle, PlusCircle, Car, Sparkles, ShieldCheck } from 'lucide-react';
+import { MessageCircle, Car, Sparkles, ShieldCheck } from 'lucide-react';
 import { generateWhatsAppLink } from '../../utils/formatters';
 
 interface CtaSectionProps {
@@ -32,7 +32,7 @@ export const CtaSection: React.FC<CtaSectionProps> = ({ onNavigate }) => {
 
               <h2 className="text-2xl sm:text-4xl lg:text-5xl font-black font-['Outfit',sans-serif] leading-tight">
                 Looking to Buy Plots in Madurai? <br />
-                Or Want to Sell Your Property Fast?
+                Explore Verified DTCP Layouts Today
               </h2>
 
               <p className="text-sm sm:text-base text-emerald-100/90 max-w-2xl leading-relaxed">
@@ -60,11 +60,11 @@ export const CtaSection: React.FC<CtaSectionProps> = ({ onNavigate }) => {
               </button>
 
               <button
-                onClick={() => onNavigate('post-property')}
+                onClick={() => onNavigate('contact')}
                 className="w-full py-3.5 px-6 rounded-2xl bg-emerald-800/90 hover:bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-2 border border-emerald-500/50 transition-all cursor-pointer"
               >
-                <PlusCircle className="w-4 h-4 text-amber-300" />
-                <span>Post Your Land (100% Free)</span>
+                <Car className="w-4 h-4 text-amber-300" />
+                <span>Schedule Free Site Visit</span>
               </button>
 
               <div className="text-center text-xs text-emerald-300">

@@ -11,7 +11,7 @@ export const WhatsAppFloating: React.FC = () => {
     { label: '🚗 Book Free Site Visit', text: 'Hi Namma Nilam team, I would like to book a free site visit to see DTCP plots in Madurai.' },
     { label: '🏡 View DTCP Plots in Othakadai', text: 'Hello, please share details of DTCP approved residential plots available in Othakadai / High court area.' },
     { label: '💰 AIIMS & Kappalur Growth Plots', text: 'Hi, I am interested in high ROI land investment near AIIMS Madurai / Kappalur.' },
-    { label: '📝 Post / Sell My Land in Madurai', text: 'Vanakkam! I want to sell my plot/house in Madurai through Namma Nilam Properties.' },
+    { label: '📋 Request DTCP & Patta Details', text: 'Vanakkam! Please share DTCP approval and Patta verification details for your verified Madurai properties.' },
   ];
 
   const handleSend = (textToSend?: string) => {

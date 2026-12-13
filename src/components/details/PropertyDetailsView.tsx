@@ -23,6 +23,7 @@ import {
   Eye
 } from 'lucide-react';
 import { formatPriceINR, formatNumber, generateWhatsAppLink } from '../../utils/formatters';
+import { submitPublicInquiry } from '../../utils/api';
 import confetti from 'canvas-confetti';
 
 interface PropertyDetailsViewProps {
@@ -65,6 +66,16 @@ export const PropertyDetailsView: React.FC<PropertyDetailsViewProps> = ({
       spread: 70,
       origin: { y: 0.6 }
     });
+
+    void submitPublicInquiry({
+      propertyId: property.id,
+      propertyTitle: property.title,
+      name: visitorName,
+      phone: visitorPhone,
+      area: property.location.area,
+      preferredVisitDate: siteVisitDate || undefined,
+      message: `Free site visit request for ${property.title}`,
+    }).catch(() => undefined);
 
     const msg = `Vanakkam Namma Nilam! I have booked a site visit for property "${property.title}" (Ref: ${property.id}) on ${siteVisitDate || 'earliest available date'}. Name: ${visitorName}, Phone: ${visitorPhone}.`;
     const url = generateWhatsAppLink('917200129696', msg);

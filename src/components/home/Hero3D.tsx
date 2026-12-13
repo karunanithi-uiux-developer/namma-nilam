@@ -148,10 +148,10 @@ export const Hero3D: React.FC<Hero3DProps> = ({ onSearch, onNavigate }) => {
               </button>
 
               <button
-                onClick={() => onNavigate('post-property')}
+                onClick={() => onNavigate('contact')}
                 className="px-5 py-3 bg-emerald-900/80 hover:bg-emerald-800 text-amber-300 border border-amber-400/40 font-bold text-xs sm:text-sm rounded-xl transition-all flex items-center gap-2 cursor-pointer"
               >
-                <span>Post Your Land (Free)</span>
+                <span>Book Free Site Visit</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -426,19 +426,19 @@ export const Hero3D: React.FC<Hero3DProps> = ({ onSearch, onNavigate }) => {
           </div>
 
           <div 
-            onClick={() => onNavigate('post-property')}
+            onClick={() => onNavigate('about')}
             className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm hover:border-emerald-500 hover:shadow-md transition-all cursor-pointer group flex items-start gap-4"
           >
             <div className="p-3 rounded-2xl bg-emerald-50 text-emerald-700 group-hover:bg-emerald-700 group-hover:text-white transition-colors shrink-0">
-              <Building2 className="w-6 h-6" />
+              <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
               <h4 className="font-bold text-slate-900 text-sm group-hover:text-emerald-800 transition-colors flex items-center gap-1">
-                <span>Sell Your Land in Madurai</span>
+                <span>100% Legal &amp; Patta Clarity</span>
                 <ChevronRight className="w-4 h-4 opacity-0 group-hover:opacity-100 transition-opacity" />
               </h4>
               <p className="text-xs text-slate-500 mt-1">
-                Post with 6 original photos for free and connect directly with verified genuine cash buyers and NRI investors.
+                Every listing is verified with 30-year Encumbrance Certificate (EC), FMB sketch, and direct Patta transfer support.
               </p>
             </div>
           </div>

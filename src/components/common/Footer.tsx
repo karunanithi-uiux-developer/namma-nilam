@@ -1,33 +1,18 @@
 import React from 'react';
 import { Logo } from './Logo';
-import { 
-  MapPin, 
-  Phone, 
-  Mail, 
-  Clock, 
-  ShieldCheck, 
-  ExternalLink, 
-  Heart, 
-  CheckCircle2, 
-  Send,
-  Building2,
-  Share2
+import {
+  MapPin,
+  Phone,
+  Mail,
+  Clock,
+  ShieldCheck,
 } from 'lucide-react';
-import { MADURAI_AREAS } from '../../data/mockProperties';
 
 interface FooterProps {
   onNavigate: (tab: string, param?: string) => void;
-  onOpenSeoModal: () => void;
-  isSuperAdmin?: boolean;
-  onOpenAdminLogin?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ 
-  onNavigate, 
-  onOpenSeoModal,
-  isSuperAdmin = false,
-  onOpenAdminLogin 
-}) => {
+export const Footer: React.FC<FooterProps> = ({ onNavigate }) => {
   return (
     <footer className="bg-linear-to-b from-emerald-950 via-emerald-950 to-teal-950 text-emerald-100 pt-16 pb-12 border-t border-emerald-800/80 relative overflow-hidden">
       {/* Background Ambience Pattern */}
@@ -36,17 +21,15 @@ export const Footer: React.FC<FooterProps> = ({
       <div className="absolute top-0 left-10 w-96 h-96 bg-emerald-500/15 rounded-full blur-3xl pointer-events-none"></div>
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        
         {/* Main Footer Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-emerald-800/60">
-          
           {/* Brand Column */}
           <div className="lg:col-span-2 space-y-4">
             <Logo isDark size="lg" />
             <p className="text-emerald-200/90 text-sm leading-relaxed max-w-md pt-2">
               <strong className="text-white">Namma Nilam Properties</strong> is Madurai’s leading verified real estate marketplace. We specialize in DTCP & RERA approved residential plots, individual villas, agricultural lands, and commercial sites with 100% legal title verification and direct patta transfer assistance.
             </p>
-            
+
             <div className="flex items-center gap-3 pt-2">
               <div className="flex items-center gap-2 bg-emerald-900/90 border border-emerald-600/60 px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-200 shadow-xs">
                 <ShieldCheck className="w-4 h-4 text-amber-400" />
@@ -59,7 +42,7 @@ export const Footer: React.FC<FooterProps> = ({
 
             <div className="pt-4 flex flex-col gap-2">
               <div className="text-xs text-emerald-300 font-medium">Hotline & Free Site Visit Booking in Madurai:</div>
-              <a 
+              <a
                 href="tel:+917200129696"
                 className="text-xl font-black text-amber-300 hover:text-amber-200 flex items-center gap-2 transition-colors font-['Outfit',sans-serif]"
               >
@@ -77,7 +60,7 @@ export const Footer: React.FC<FooterProps> = ({
             <ul className="space-y-2 text-xs">
               {['Othakadai High Court', 'Thirunagar Ring Road', 'Kappalur AIIMS Zone', 'Alagar Kovil Road', 'Melur 4-Lane Highway', 'Mattuthavani', 'KK Nagar & Anna Nagar'].map((loc, idx) => (
                 <li key={idx}>
-                  <button 
+                  <button
                     onClick={() => onNavigate('listings', loc.split(' ')[0])}
                     className="text-emerald-200/80 hover:text-amber-300 transition-colors flex items-center gap-1.5 cursor-pointer"
                   >
@@ -111,8 +94,8 @@ export const Footer: React.FC<FooterProps> = ({
                 </button>
               </li>
               <li>
-                <button onClick={() => onNavigate('post-property')} className="text-emerald-200/80 hover:text-amber-300 transition-colors cursor-pointer">
-                  Sell Your Land in Madurai (Free)
+                <button onClick={() => onNavigate('about')} className="text-emerald-200/80 hover:text-amber-300 transition-colors cursor-pointer">
+                  30-Year Legal &amp; Patta Verification
                 </button>
               </li>
               <li>
@@ -121,25 +104,8 @@ export const Footer: React.FC<FooterProps> = ({
                 </button>
               </li>
               <li>
-                <button 
-                  onClick={() => {
-                    if (isSuperAdmin) {
-                      onNavigate('dashboard');
-                    } else if (onOpenAdminLogin) {
-                      onOpenAdminLogin();
-                    } else {
-                      onNavigate('dashboard');
-                    }
-                  }} 
-                  className="text-amber-300 hover:text-white font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                  <span>Super Admin Portal {isSuperAdmin && '(Active)'}</span>
-                </button>
-              </li>
-              <li>
-                <button onClick={onOpenSeoModal} className="text-emerald-200/80 hover:text-amber-300 font-semibold cursor-pointer">
-                  Developer & SEO Schema Specs
+                <button onClick={() => onNavigate('contact')} className="text-emerald-200/80 hover:text-amber-300 transition-colors cursor-pointer">
+                  Book Free Site Visit
                 </button>
               </li>
             </ul>
@@ -173,7 +139,6 @@ export const Footer: React.FC<FooterProps> = ({
               </div>
             </div>
           </div>
-
         </div>
 
         {/* SEO Tag Cloud & Disclaimer */}
@@ -189,28 +154,13 @@ export const Footer: React.FC<FooterProps> = ({
           <div>
             © {new Date().getFullYear()} Namma Nilam Properties (NammaNilam.com). All rights reserved. Registered trademark.
           </div>
-          
+
           <div className="flex items-center gap-6">
             <button onClick={() => onNavigate('about')} className="hover:text-white transition-colors cursor-pointer">Privacy Policy</button>
             <button onClick={() => onNavigate('about')} className="hover:text-white transition-colors cursor-pointer">Terms of Service</button>
-            <button 
-              onClick={() => {
-                if (isSuperAdmin) {
-                  onNavigate('dashboard');
-                } else if (onOpenAdminLogin) {
-                  onOpenAdminLogin();
-                } else {
-                  onNavigate('dashboard');
-                }
-              }} 
-              className="text-amber-300 hover:text-amber-200 font-bold cursor-pointer"
-            >
-              Super Admin Control
-            </button>
-            <button onClick={onOpenSeoModal} className="text-emerald-200 hover:text-white font-medium cursor-pointer">Sitemap & Schema</button>
+            <button onClick={() => onNavigate('contact')} className="hover:text-white transition-colors cursor-pointer">Site Visit Support</button>
           </div>
         </div>
-
       </div>
     </footer>
   );

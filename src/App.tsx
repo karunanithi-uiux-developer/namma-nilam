@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import { Property, PropertyFilter } from './types';
 import { MOCK_PROPERTIES } from './data/mockProperties';
 import { Header } from './components/common/Header';
 import { Footer } from './components/common/Footer';
 import { WhatsAppFloating } from './components/common/WhatsAppFloating';
-import { SeoToolkitModal } from './components/common/SeoToolkitModal';
+import { fetchPublicProperties, trackPropertyView } from './utils/api';
 
 // Home Page Sections
 import { Hero3D } from './components/home/Hero3D';
@@ -15,64 +15,36 @@ import { MaduraiMapHotspots } from './components/home/MaduraiMapHotspots';
 import { TestimonialsSection } from './components/home/TestimonialsSection';
 import { CtaSection } from './components/home/CtaSection';
 
-// Full Views
+// Public Views
 import { PropertyListingView } from './components/listing/PropertyListingView';
 import { PropertyDetailsView } from './components/details/PropertyDetailsView';
-import { PostPropertyView } from './components/post/PostPropertyView';
 import { AboutUsView } from './components/about/AboutUsView';
 import { ContactUsView } from './components/contact/ContactUsView';
 import { FavoritesView } from './components/favorites/FavoritesView';
 import { BlogView } from './components/blog/BlogView';
-import { DashboardView } from './components/dashboard/DashboardView';
-import { SuperAdminGateView } from './components/admin/SuperAdminGateView';
-import { SuperAdminLoginModal } from './components/admin/SuperAdminLoginModal';
-import { 
-  getStoredSuperAdminSession, 
-  clearSuperAdminSession, 
-  SuperAdminSession 
-} from './utils/adminAuth';
+
+// Lazy-loaded Private Owner Portal (never mounted on public pages)
+const OwnerLoginView = React.lazy(() =>
+  import('./components/admin/OwnerLoginView').then((m) => ({ default: m.OwnerLoginView }))
+);
+const OwnerControlPortal = React.lazy(() =>
+  import('./components/admin/OwnerControlPortal').then((m) => ({ default: m.OwnerControlPortal }))
+);
+
+function normalizePathname(rawPath: string): string {
+  const cleaned = rawPath.replace(/\/+$/, '');
+  return cleaned || '/';
+}
 
 export default function App() {
-  // Super Admin Authentication State
-  const [superAdminSession, setSuperAdminSession] = useState<SuperAdminSession | null>(() => getStoredSuperAdminSession());
-  const [isAdminLoginModalOpen, setIsAdminLoginModalOpen] = useState(false);
+  const [routePath, setRoutePath] = useState<string>(() => normalizePathname(window.location.pathname));
 
-  // Navigation State
+  // Public Navigation State
   const [activeTab, setActiveTab] = useState<string>('home');
   const [selectedProperty, setSelectedProperty] = useState<Property | null>(null);
-  
-  // Properties State (Initialized with Mock Data + LocalStorage support)
-  const [properties, setProperties] = useState<Property[]>(() => {
-    const saved = localStorage.getItem('nn_properties');
-    if (saved) {
-      try {
-        const parsed: Property[] = JSON.parse(saved);
-        // Self-heal stale image URLs (like nn-prop-104 or deprecated unsplash links)
-        return parsed.map((prop) => {
-          if (prop.id === 'nn-prop-104') {
-            const fresh104 = MOCK_PROPERTIES.find((p) => p.id === 'nn-prop-104');
-            if (fresh104) {
-              return { ...prop, images: fresh104.images };
-            }
-          }
-          if (prop.images && prop.images.some(img => img.url?.includes('1541888946425'))) {
-            return {
-              ...prop,
-              images: prop.images.map(img => 
-                img.url?.includes('1541888946425')
-                  ? { ...img, url: 'https://images.unsplash.com/photo-1590247813693-5541d1c609fd?q=80&w=1200&auto=format&fit=crop' }
-                  : img
-              )
-            };
-          }
-          return prop;
-        });
-      } catch (e) {
-        return MOCK_PROPERTIES;
-      }
-    }
-    return MOCK_PROPERTIES;
-  });
+
+  // Properties State (initialized with existing listings, synced with backend API)
+  const [properties, setProperties] = useState<Property[]>(MOCK_PROPERTIES);
 
   // Favorites / Wishlist
   const [favorites, setFavorites] = useState<string[]>(() => {
@@ -80,44 +52,72 @@ export default function App() {
     if (saved) {
       try {
         return JSON.parse(saved);
-      } catch (e) {
-        return ['nn-prop-1', 'nn-prop-2'];
+      } catch {
+        return ['nn-prop-101', 'nn-prop-102'];
       }
     }
-    return ['nn-prop-1', 'nn-prop-2'];
+    return ['nn-prop-101', 'nn-prop-102'];
   });
 
   // Initial Filter for Listings
   const [activeFilter, setActiveFilter] = useState<Partial<PropertyFilter>>({});
 
-  // Modals
-  const [isSeoOpen, setIsSeoOpen] = useState(false);
+  const refreshPublicProperties = useCallback(async () => {
+    try {
+      const { properties: liveProperties } = await fetchPublicProperties();
+      if (Array.isArray(liveProperties)) {
+        setProperties(liveProperties);
+      }
+    } catch {
+      // Preserve current listings if API is temporarily unreachable
+    }
+  }, []);
 
-  // Sync to LocalStorage
   useEffect(() => {
-    localStorage.setItem('nn_properties', JSON.stringify(properties));
-  }, [properties]);
+    void refreshPublicProperties();
+  }, [refreshPublicProperties]);
+
+  useEffect(() => {
+    const handlePopState = () => {
+      setRoutePath(normalizePathname(window.location.pathname));
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   useEffect(() => {
     localStorage.setItem('nn_favorites', JSON.stringify(favorites));
   }, [favorites]);
 
+  const navigatePath = useCallback((targetPath: string, replace = false) => {
+    const normalized = normalizePathname(targetPath);
+    if (replace) {
+      window.history.replaceState({}, '', normalized);
+    } else {
+      window.history.pushState({}, '', normalized);
+    }
+    setRoutePath(normalized);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
   // Wishlist toggle handler
   const handleToggleFavorite = (id: string) => {
-    setFavorites(prev => 
-      prev.includes(id) ? prev.filter(fId => fId !== id) : [...prev, id]
-    );
+    setFavorites((prev) => (prev.includes(id) ? prev.filter((fId) => fId !== id) : [...prev, id]));
   };
 
   const handleClearAllFavorites = () => {
     setFavorites([]);
   };
 
-  // Navigation handler
+  // Public Navigation handler
   const handleNavigate = (tab: string, param?: string) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (param) {
       setActiveFilter({ area: param });
+    }
+    if (routePath !== '/') {
+      window.history.pushState({}, '', '/');
+      setRoutePath('/');
     }
     setActiveTab(tab);
   };
@@ -126,10 +126,16 @@ export default function App() {
   const handleSelectProperty = (property: Property) => {
     window.scrollTo({ top: 0, behavior: 'smooth' });
     setSelectedProperty(property);
+    if (routePath !== '/') {
+      window.history.pushState({}, '', '/');
+      setRoutePath('/');
+    }
     setActiveTab('property-details');
 
-    // Increment view count
-    setProperties(prev => prev.map(p => p.id === property.id ? { ...p, viewsCount: p.viewsCount + 1 } : p));
+    setProperties((prev) =>
+      prev.map((p) => (p.id === property.id ? { ...p, viewsCount: (p.viewsCount || 0) + 1 } : p))
+    );
+    void trackPropertyView(property.id);
   };
 
   // Handle Search submit from Hero
@@ -139,55 +145,51 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // Add new property posted by user
-  const handleAddProperty = (newProperty: Property) => {
-    setProperties(prev => [newProperty, ...prev]);
-  };
+  // Private Owner Login Route (/nn-owner-control/login)
+  if (routePath === '/nn-owner-control/login') {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+        <OwnerLoginView
+          onLoginSuccess={() => {
+            navigatePath('/nn-owner-control', true);
+          }}
+          onReturnHome={() => {
+            setActiveTab('home');
+            navigatePath('/');
+          }}
+        />
+      </Suspense>
+    );
+  }
 
-  // Delete property from dashboard
-  const handleDeleteProperty = (id: string) => {
-    setProperties(prev => prev.filter(p => p.id !== id));
-  };
+  // Private Owner Control Dashboard Route (/nn-owner-control)
+  if (routePath === '/nn-owner-control' || routePath.startsWith('/nn-owner-control/')) {
+    return (
+      <Suspense fallback={<div className="min-h-screen bg-slate-50" />}>
+        <OwnerControlPortal
+          onRequireLogin={() => navigatePath('/nn-owner-control/login', true)}
+          onReturnHome={() => {
+            void refreshPublicProperties();
+            setActiveTab('home');
+            navigatePath('/');
+          }}
+          onPropertiesChanged={() => {
+            void refreshPublicProperties();
+          }}
+          onSelectPublicProperty={handleSelectProperty}
+        />
+      </Suspense>
+    );
+  }
 
-  // Update entire property details & photos
-  const handleUpdateProperty = (updatedProperty: Property) => {
-    setProperties(prev => prev.map(p => p.id === updatedProperty.id ? updatedProperty : p));
-    if (selectedProperty && selectedProperty.id === updatedProperty.id) {
-      setSelectedProperty(updatedProperty);
-    }
-  };
-
-  // Update property status
-  const handleUpdateStatus = (id: string, status: Property['status']) => {
-    setProperties(prev => prev.map(p => p.id === id ? { ...p, status } : p));
-  };
-
-  // Super Admin Login & Logout handlers
-  const handleAdminLoginSuccess = (session: SuperAdminSession) => {
-    setSuperAdminSession(session);
-    setIsAdminLoginModalOpen(false);
-  };
-
-  const handleAdminLogout = () => {
-    clearSuperAdminSession();
-    setSuperAdminSession(null);
-    if (activeTab === 'dashboard' || activeTab === 'post-property') {
-      setActiveTab('home');
-    }
-  };
-
+  // Public Website
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col selection:bg-emerald-800 selection:text-amber-300 font-['Plus_Jakarta_Sans',sans-serif]">
-      
       {/* Top Main Navigation Header */}
       <Header
         currentTab={activeTab}
         onNavigate={handleNavigate}
-        onOpenSeoModal={() => setIsSeoOpen(true)}
-        isSuperAdmin={!!superAdminSession}
-        superAdminEmail={superAdminSession?.email}
-        onOpenAdminLogin={() => setIsAdminLoginModalOpen(true)}
-        onAdminLogout={handleAdminLogout}
+        favoritesCount={favorites.length}
       />
 
       {/* Main Content Area */}
@@ -195,13 +197,8 @@ export default function App() {
         {/* HOME VIEW */}
         {activeTab === 'home' && (
           <div>
-            {/* 3D Interactive Hero Banner */}
-            <Hero3D
-              onSearch={handleHeroSearch}
-              onNavigate={handleNavigate}
-            />
+            <Hero3D onSearch={handleHeroSearch} onNavigate={handleNavigate} />
 
-            {/* Category Cards */}
             <CategoryCards
               onSelectCategory={(cat) => {
                 setActiveFilter({ propertyType: cat });
@@ -209,7 +206,6 @@ export default function App() {
               onNavigate={handleNavigate}
             />
 
-            {/* Featured Listings */}
             <FeaturedListings
               properties={properties}
               onSelectProperty={handleSelectProperty}
@@ -218,10 +214,8 @@ export default function App() {
               onNavigate={handleNavigate}
             />
 
-            {/* Why Choose Us */}
             <WhyChooseUs />
 
-            {/* Madurai Micro-Market Hotspots */}
             <MaduraiMapHotspots
               onSelectArea={(area) => {
                 setActiveFilter({ area: area });
@@ -229,10 +223,8 @@ export default function App() {
               onNavigate={handleNavigate}
             />
 
-            {/* Testimonials */}
             <TestimonialsSection />
 
-            {/* CTA Banner */}
             <CtaSection onNavigate={handleNavigate} />
           </div>
         )}
@@ -255,38 +247,18 @@ export default function App() {
             onBack={() => setActiveTab('listings')}
             isFavorite={favorites.includes(selectedProperty.id)}
             onToggleFavorite={handleToggleFavorite}
-            similarProperties={properties.filter(p => p.id !== selectedProperty.id && p.location.area === selectedProperty.location.area)}
+            similarProperties={properties.filter(
+              (p) => p.id !== selectedProperty.id && p.location.area === selectedProperty.location.area
+            )}
             onSelectProperty={handleSelectProperty}
           />
         )}
 
-        {/* POST PROPERTY VIEW - GATED BEHIND SUPER ADMIN CONTROL */}
-        {activeTab === 'post-property' && (
-          superAdminSession ? (
-            <PostPropertyView
-              onAddProperty={handleAddProperty}
-              onNavigate={handleNavigate}
-              superAdminEmail={superAdminSession.email}
-              onAdminLogout={handleAdminLogout}
-            />
-          ) : (
-            <SuperAdminGateView
-              targetTab="post-property"
-              onLoginSuccess={handleAdminLoginSuccess}
-              onReturnHome={() => setActiveTab('home')}
-            />
-          )
-        )}
-
         {/* ABOUT US VIEW */}
-        {activeTab === 'about' && (
-          <AboutUsView />
-        )}
+        {activeTab === 'about' && <AboutUsView />}
 
         {/* CONTACT US VIEW */}
-        {activeTab === 'contact' && (
-          <ContactUsView />
-        )}
+        {activeTab === 'contact' && <ContactUsView />}
 
         {/* FAVORITES VIEW */}
         {activeTab === 'favorites' && (
@@ -301,59 +273,14 @@ export default function App() {
         )}
 
         {/* BLOG & GUIDES VIEW */}
-        {activeTab === 'blog' && (
-          <BlogView />
-        )}
-
-        {/* DASHBOARD & EXPORT VIEW - GATED BEHIND SUPER ADMIN CONTROL */}
-        {activeTab === 'dashboard' && (
-          superAdminSession ? (
-            <DashboardView
-              properties={properties}
-              onDeleteProperty={handleDeleteProperty}
-              onUpdateProperty={handleUpdateProperty}
-              onUpdateStatus={handleUpdateStatus}
-              onNavigate={handleNavigate}
-              onSelectProperty={handleSelectProperty}
-              superAdminEmail={superAdminSession.email}
-              onAdminLogout={handleAdminLogout}
-            />
-          ) : (
-            <SuperAdminGateView
-              targetTab="dashboard"
-              onLoginSuccess={handleAdminLoginSuccess}
-              onReturnHome={() => setActiveTab('home')}
-            />
-          )
-        )}
+        {activeTab === 'blog' && <BlogView />}
       </main>
 
       {/* SEO Optimized Footer */}
-      <Footer 
-        onNavigate={handleNavigate} 
-        onOpenSeoModal={() => setIsSeoOpen(true)}
-        isSuperAdmin={!!superAdminSession}
-        onOpenAdminLogin={() => setIsAdminLoginModalOpen(true)}
-      />
+      <Footer onNavigate={handleNavigate} />
 
       {/* Floating High-Conversion WhatsApp Widget */}
       <WhatsAppFloating />
-
-      {/* SEO Toolkit & Schema Inspector Modal */}
-      <SeoToolkitModal
-        isOpen={isSeoOpen}
-        onClose={() => setIsSeoOpen(false)}
-        properties={properties}
-      />
-
-      {/* Super Admin Quick Login Modal */}
-      <SuperAdminLoginModal
-        isOpen={isAdminLoginModalOpen}
-        onClose={() => setIsAdminLoginModalOpen(false)}
-        onSuccess={handleAdminLoginSuccess}
-        targetFeatureName="Dashboard & Post Property Super Admin Control"
-      />
-
     </div>
   );
 }

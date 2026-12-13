@@ -70,7 +70,7 @@ export const PropertyPreviewModal: React.FC<PropertyPreviewModalProps> = ({
               {property.status === 'available' ? 'Available' : property.status === 'sold' ? 'Sold Out' : 'Under Offer'}
             </span>
             <span className="text-xs text-slate-500 font-semibold hidden sm:inline">
-              Quick Admin Preview
+              Owner Property Preview
             </span>
           </div>
 

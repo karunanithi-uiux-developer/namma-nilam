@@ -14,15 +14,17 @@ import {
   Link as LinkIcon,
   CheckCircle2,
   Sparkles,
-  Camera
+  Camera,
+  Loader2
 } from 'lucide-react';
 import { formatPriceINR } from '../../utils/formatters';
+import { uploadAdminPropertyImage } from '../../utils/api';
 
 interface PropertyEditModalProps {
   isOpen: boolean;
   property: Property | null;
   onClose: () => void;
-  onSave: (updatedProperty: Property) => void;
+  onSave: (updatedProperty: Property) => Promise<void> | void;
 }
 
 interface ImageSlotState {
@@ -34,6 +36,7 @@ interface ImageSlotState {
   caption: string;
   isCover: boolean;
   fileName?: string;
+  uploading?: boolean;
 }
 
 const DEFAULT_SLOT_CONFIGS = [
@@ -114,6 +117,9 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
   const [urlInputValue, setUrlInputValue] = useState('');
   const [isBulkDragging, setIsBulkDragging] = useState(false);
   const [saveSuccessMsg, setSaveSuccessMsg] = useState('');
+  const [saveErrorMsg, setSaveErrorMsg] = useState('');
+  const [isSaving, setIsSaving] = useState(false);
+  const [featured, setFeatured] = useState(false);
 
   const bulkFileInputRef = useRef<HTMLInputElement>(null);
   const slotFileInputRefs = useRef<(HTMLInputElement | null)[]>([]);
@@ -138,8 +144,9 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
     setPattaStatus(property.pattaStatus || 'Patta Ready');
     setApprovals(property.approvals || ['DTCP', 'Patta Clear']);
     setDescription(property.description || '');
-    setAgentName(property.agent?.name || 'K. Sundaram');
+    setAgentName(property.agent?.name || 'Namma Nilam Properties');
     setAgentPhone(property.agent?.phone || '+91 72001 29696');
+    setFeatured(Boolean(property.featured));
 
     // Populate 6 image slots from existing property.images
     const existingImages = property.images || [];
@@ -164,6 +171,8 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
 
     setImageSlots(initialSlots);
     setSaveSuccessMsg('');
+    setSaveErrorMsg('');
+    setIsSaving(false);
   }, [property, isOpen]);
 
   if (!isOpen || !property) return null;
@@ -223,66 +232,48 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
     })));
   };
 
-  // Handle single slot file selection
-  const handleSlotFileChange = (slotIdx: number, e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const uploadFileToSlot = async (slotIdx: number, file: File) => {
+    setSaveErrorMsg('');
+    setImageSlots(prev => prev.map((s, idx) => idx === slotIdx ? { ...s, uploading: true, fileName: file.name } : s));
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const resultUrl = event.target?.result as string;
-      if (!resultUrl) return;
-
+    try {
+      const uploaded = await uploadAdminPropertyImage(file);
       setImageSlots(prev => {
-        const next = [...prev];
-        next[slotIdx] = {
-          ...next[slotIdx],
-          url: resultUrl,
-          fileName: file.name
-        };
-        // Ensure at least one cover image is set
+        const next = prev.map((s, idx) => idx === slotIdx ? { ...s, url: uploaded.url, fileName: file.name, uploading: false } : s);
         if (!next.some(s => s.isCover && s.url)) {
           next[slotIdx].isCover = true;
         }
         return next;
       });
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setImageSlots(prev => prev.map((s, idx) => idx === slotIdx ? { ...s, uploading: false } : s));
+      setSaveErrorMsg(err instanceof Error ? err.message : 'Failed to upload image.');
+    }
+  };
+
+  // Handle single slot file selection
+  const handleSlotFileChange = (slotIdx: number, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    void uploadFileToSlot(slotIdx, file);
   };
 
   // Process multiple files into slots
-  const processBulkFiles = (files: FileList | File[]) => {
+  const processBulkFiles = async (files: FileList | File[]) => {
     const fileArray = Array.from(files).slice(0, 6);
     if (fileArray.length === 0) return;
 
-    fileArray.forEach((file, index) => {
-      const reader = new FileReader();
-      reader.onload = (e) => {
-        const resultUrl = e.target?.result as string;
-        if (!resultUrl) return;
+    const currentSlots = [...imageSlots];
+    let cursor = 0;
 
-        setImageSlots(prev => {
-          const next = [...prev];
-          // Find first empty slot or fill at current index
-          let targetIndex = next.findIndex(s => !s.url);
-          if (targetIndex === -1) {
-            targetIndex = index % 6;
-          }
-
-          next[targetIndex] = {
-            ...next[targetIndex],
-            url: resultUrl,
-            fileName: file.name
-          };
-
-          if (!next.some(s => s.isCover && s.url)) {
-            next[targetIndex].isCover = true;
-          }
-          return next;
-        });
-      };
-      reader.readAsDataURL(file);
-    });
+    for (const file of fileArray) {
+      let targetIndex = currentSlots.findIndex((s, idx) => idx >= cursor && !s.url);
+      if (targetIndex === -1) {
+        targetIndex = cursor % 6;
+      }
+      cursor = targetIndex + 1;
+      await uploadFileToSlot(targetIndex, file);
+    }
   };
 
   // Bulk dropzone handler
@@ -317,8 +308,15 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
   const activeImagesCount = imageSlots.filter(s => s.url).length;
 
   // Handle Save
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (imageSlots.some(s => s.uploading)) {
+      setSaveErrorMsg('Please wait for image uploads to complete.');
+      return;
+    }
+
+    setSaveErrorMsg('');
+    setIsSaving(true);
 
     // Prepare images array
     const validImages: PropertyImage[] = imageSlots
@@ -374,6 +372,7 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
       reraNumber: reraNumber.trim() || undefined,
       pattaStatus,
       description: description.trim(),
+      featured,
       images: validImages,
       agent: {
         ...property.agent,
@@ -382,11 +381,17 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
       }
     };
 
-    onSave(updatedProperty);
-    setSaveSuccessMsg('Property details and images saved successfully!');
-    setTimeout(() => {
-      onClose();
-    }, 600);
+    try {
+      await onSave(updatedProperty);
+      setSaveSuccessMsg('Property details and images saved successfully!');
+      setTimeout(() => {
+        onClose();
+      }, 400);
+    } catch (err) {
+      setSaveErrorMsg(err instanceof Error ? err.message : 'Failed to update property.');
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   return (
@@ -407,7 +412,7 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
               <span className="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-mono font-bold text-xs">
                 Ref ID: {property.id}
               </span>
-              <span className="text-xs font-bold text-slate-500">Admin Edit Console</span>
+              <span className="text-xs font-bold text-slate-500">Owner Edit Console</span>
             </div>
             <h2 className="text-lg sm:text-xl font-black text-slate-900 font-['Outfit',sans-serif]">
               Update Property Details &amp; Images
@@ -489,6 +494,7 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
                   >
                     <option value="available">Available for Sale</option>
                     <option value="under_deal">Under Deal / Token Advance</option>
+                    <option value="under-offer">Under Offer</option>
                     <option value="sold">Sold Out</option>
                   </select>
                 </div>
@@ -804,7 +810,7 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
                     </span>
                   </div>
                   <span className="text-[11px] text-slate-400">
-                    Supports JPG, PNG, WEBP (Instant local preview &amp; offline persistence)
+                    Supports JPG, PNG, WEBP up to 5MB each
                   </span>
                 </div>
               </div>
@@ -842,7 +848,12 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
 
                     {/* Image Box / Placeholder */}
                     <div className="relative h-44 bg-slate-100 overflow-hidden group">
-                      {slot.url ? (
+                      {slot.uploading ? (
+                        <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-emerald-700">
+                          <Loader2 className="w-6 h-6 animate-spin" />
+                          <span className="text-[11px] font-bold">Uploading...</span>
+                        </div>
+                      ) : slot.url ? (
                         <>
                           <img
                             src={slot.url}
@@ -999,7 +1010,14 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
             </div>
           )}
 
-          {/* Success Banner */}
+          {/* Error & Success Banners */}
+          {saveErrorMsg && (
+            <div className="p-3 bg-red-50 border border-red-200 text-red-700 rounded-xl font-bold text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 text-red-600" />
+              <span>{saveErrorMsg}</span>
+            </div>
+          )}
+
           {saveSuccessMsg && (
             <div className="p-3 bg-emerald-100 text-emerald-900 rounded-xl font-bold text-xs flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-700" />
@@ -1024,10 +1042,11 @@ export const PropertyEditModal: React.FC<PropertyEditModalProps> = ({
 
               <button
                 type="submit"
-                className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                disabled={isSaving}
+                className="flex-1 sm:flex-none px-6 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
               >
-                <Check className="w-4 h-4" />
-                <span>Save Property Updates</span>
+                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+                <span>{isSaving ? 'Saving...' : 'Save Property Updates'}</span>
               </button>
             </div>
           </div>

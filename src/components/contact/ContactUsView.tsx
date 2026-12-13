@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Phone, Mail, MapPin, Clock, MessageCircle, Send, CheckCircle2, ShieldCheck, Car } from 'lucide-react';
 import { generateWhatsAppLink } from '../../utils/formatters';
+import { submitPublicInquiry } from '../../utils/api';
 import confetti from 'canvas-confetti';
 
 export const ContactUsView: React.FC = () => {
@@ -15,6 +16,14 @@ export const ContactUsView: React.FC = () => {
     e.preventDefault();
     setSubmitted(true);
     confetti({ particleCount: 80, spread: 60, origin: { y: 0.6 } });
+
+    void submitPublicInquiry({
+      name,
+      phone,
+      area: interestArea,
+      budget,
+      message: message || 'Contact inquiry from website',
+    }).catch(() => undefined);
 
     const msg = `Vanakkam Namma Nilam! I submitted a contact inquiry from your website. Name: ${name}, Phone: ${phone}, Interested Area: ${interestArea}, Budget: ${budget}. Message: ${message || 'Please call me with available properties.'}`;
     const url = generateWhatsAppLink('917200129696', msg);
