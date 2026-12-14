@@ -197,7 +197,16 @@ async function fetchSingleProperty(client: SupabaseClient, id: string): Promise<
 export class SupabaseGateway implements ServerDataGateway {
   isConfigured(): boolean {
     const { url, anonKey } = getEnvConfig();
-    return Boolean(url && anonKey && !url.includes('your-project-ref'));
+    const lowerUrl = url.toLowerCase();
+    const lowerKey = anonKey.toLowerCase();
+    return Boolean(
+      url &&
+      anonKey &&
+      !lowerUrl.includes('your-project-ref') &&
+      !lowerUrl.includes('your_project_ref') &&
+      !lowerKey.includes('your-supabase') &&
+      !lowerKey.includes('your_supabase')
+    );
   }
 
   isAuthConfigured(): boolean {
@@ -220,6 +229,16 @@ export class SupabaseGateway implements ServerDataGateway {
     });
 
     if (error || !data.session || !data.user) {
+      if (error) {
+        console.error('[auth] Supabase signInWithPassword error:', error.message);
+        const msg = error.message.toLowerCase();
+        if (msg.includes('fetch') || msg.includes('network') || msg.includes('enotfound')) {
+          return { error: 'Unable to reach Supabase Auth. Verify SUPABASE_URL and SUPABASE_ANON_KEY in .env.' };
+        }
+        if (msg.includes('email not confirmed')) {
+          return { error: 'Owner email is not confirmed in Supabase Auth. Confirm the user in Supabase Dashboard.' };
+        }
+      }
       return { error: 'Invalid credentials.' };
     }
 
