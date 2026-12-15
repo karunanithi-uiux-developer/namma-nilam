@@ -100,7 +100,13 @@ export async function loginOwner(email: string, password: string): Promise<Owner
   });
   const data = await parseJsonSafe(res);
   if (!res.ok || !data.authenticated) {
-    throw new Error(String(data.error || 'Invalid credentials.'));
+    if (data.error) {
+      throw new Error(String(data.error));
+    }
+    if (res.status === 404 || res.status === 405 || res.status >= 500) {
+      throw new Error(`Authentication service unavailable (HTTP ${res.status}).`);
+    }
+    throw new Error('Invalid credentials.');
   }
   return data.user as OwnerUser;
 }
